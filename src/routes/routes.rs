@@ -8,6 +8,7 @@ use std::sync::Arc;
 use crate::{
     AppState,
     handlers::user_handler::{create_user_handler, login_user_handler},
+    handlers::transfer_handler::transfer_handler,
 };
 
 pub async fn health_check_handler() -> impl IntoResponse {
@@ -25,5 +26,6 @@ pub fn create_router(app_state: Arc<AppState>) -> Router {
         .route("/api/v1/healthcheck", get(health_check_handler))
         .route("/api/v1/users/register", post(create_user_handler))
         .route("/api/v1/users/login", post(login_user_handler))
+        .route("/api/v1/transfer", post(transfer_handler))
         .with_state(app_state)
 }

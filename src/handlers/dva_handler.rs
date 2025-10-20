@@ -127,6 +127,8 @@ pub async fn create_dva_handler(
             )
         })?;
 
+
+        println!("response {:?}", &response);
     if !response.status().is_success() {
         let status_code = response.status().as_u16();
         let error_text = response
@@ -135,6 +137,9 @@ pub async fn create_dva_handler(
             .unwrap_or_else(|_| "Unknown error".to_string());
 
         // Check if it's a business limitation error
+        // println!("response {:?}", &response);
+        println!("error_text {:?}", &error_text);
+        println!("status_code {:?}", &status_code);
         if error_text.contains("Dedicated NUBAN is not available for your business") {
             return Err((
                 StatusCode::FORBIDDEN,
