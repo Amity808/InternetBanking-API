@@ -13,3 +13,7 @@ curl -X POST http://localhost:8080/api/v1/users/register \
 
   
 
+curl -X POST http://localhost:8080/api/v1/webhook/paystack \
+  -H "Content-Type: application/json" \
+  -H "X-Paystack-Signature: your_signature_here" \
+  -d '{"event":"charge.success","data":{"reference":"test123"}}'

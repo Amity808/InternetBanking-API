@@ -12,11 +12,9 @@ pub struct TransferModel {
     pub amount: f64,
     pub source: String,
     pub status: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
 }
-
-
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct TransferResponse {

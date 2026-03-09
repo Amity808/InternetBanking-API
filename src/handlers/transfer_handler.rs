@@ -16,75 +16,85 @@ use reqwest::Client;
 
 pub async fn transfer_handler(
     State(data): State<Arc<AppState>>,
-    Json(body): Json<TransferModel> // this should be schema
-) -> Result<impl IntoResponse, ( StatusCode, Json<serde_json::Value>)> {
+    Json(body): Json<TransferModel>, // this should be schema
+) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
     let id = uuid::Uuid::new_v4().to_string();
 
     let client = Client::new();
 
-    let paystack_secret = std::env::var("PAYSTACK_SECRET_KEY")
-    .map_err(|_| {
-        (StatusCode::INTERNAL_SERVER_ERROR,
-        Json(json!({
-            "status": "error",
-            "message": "PAYSTACK_SECRET_KEY is not set"
-        })))
+    let paystack_secret = std::env::var("PAYSTACK_SECRET_KEY").map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({
+                "status": "error",
+                "message": "PAYSTACK_SECRET_KEY is not set"
+            })),
+        )
     })?;
 
     let transfer_date = json!({
-        "source": "balance",
+        "source": body.source,
         "reason": body.reason,
         "recipient": body.recipient,
         "reference": body.reference,
-        "amount": body.amount,
-        "created_at": Utc::now(),
-        "updated_at": Utc::now(),
+        "amount": (body.amount * 100.0) as i64, // Convert to kobo
     });
 
     let transfer_response = client
-    .post("https://api.paystack.co/transfer")
-    .header("Authorization", format!("Bearer {}", paystack_secret))
-    .header("Content-Type", "application/json")
-    .body(transfer_date.to_string())
-    .send()
-    .await
-    .map_err(|e| {
-        (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-            "status": "error",
-            "message": format!("Failed to send request to Paystack: {:?}", e)
-        })))
-    })?;
+        .post("https://api.paystack.co/transfer")
+        .header("Authorization", format!("Bearer {}", paystack_secret))
+        .header("Content-Type", "application/json")
+        .body(transfer_date.to_string())
+        .send()
+        .await
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({
+                    "status": "error",
+                    "message": format!("Failed to send request to Paystack: {:?}", e)
+                })),
+            )
+        })?;
 
     if !transfer_response.status().is_success() {
         let status_code = transfer_response.status().as_u16();
-        let error_text = transfer_response.text()
-        .await
-        .unwrap_or_else(|_| "Unknown error".to_string());
-        
-        return Err((StatusCode::INTERNAL_SERVER_ERROR,
-        Json(json!({
-            "status": "error",
-            "message": "Failed to transfer funds",
-            "paystack_error": error_text,
-            "status_code": status_code
-        })))
-        );
+        let error_text = transfer_response
+            .text()
+            .await
+            .unwrap_or_else(|_| "Unknown error".to_string());
+
+        return Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({
+                "status": "error",
+                "message": "Failed to transfer funds",
+                "paystack_error": error_text,
+                "status_code": status_code
+            })),
+        ));
     }
 
     let transfer_result: serde_json::Value = transfer_response.json().await.map_err(|e| {
-        (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-            "status": "error",
-            "message": "Failed to parse transfer response",
-            "parse_error": format!("{:?}", e)
-        })))
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({
+                "status": "error",
+                "message": "Failed to parse transfer response",
+                "parse_error": format!("{:?}", e)
+            })),
+        )
     })?;
 
     // Extract data from Paystack response
     let paystack_data = transfer_result["data"].as_object().ok_or_else(|| {
-        (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-            "status": "error",
-            "message": "Invalid response format from Paystack"
-        })))
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({
+                "status": "error",
+                "message": "Invalid response format from Paystack"
+            })),
+        )
     })?;
 
     let paystack_id = paystack_data["id"].as_i64().unwrap_or(0);
@@ -94,7 +104,8 @@ pub async fn transfer_handler(
     let reference = paystack_data["reference"].as_str().unwrap_or("");
     let reason = paystack_data["reason"].as_str().unwrap_or("");
     let transfer_code = paystack_data["transfer_code"].as_str().unwrap_or("");
-    let transferred_at = paystack_data["transferred_at"].as_str()
+    let transferred_at = paystack_data["transferred_at"]
+        .as_str()
         .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
         .map(|dt| dt.with_timezone(&Utc));
 
@@ -129,11 +140,14 @@ pub async fn transfer_handler(
     .execute(&data.db)
     .await
     .map_err(|e| {
-        (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-            "status": "error",
-            "message": "Failed to save transaction to database",
-            "error": format!("{:?}", e)
-        })))
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({
+                "status": "error",
+                "message": "Failed to save transaction to database",
+                "error": format!("{:?}", e)
+            })),
+        )
     })?;
 
     Ok(Json(json!({
